@@ -15,10 +15,17 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0            # full history so gitleaks can scan it
-          persist-credentials: false
+      # This repo uses Git's SHA-256 format, which actions/checkout does not
+      # support, so check out with plain git. Full history for gitleaks.
+      - name: Checkout (SHA-256)
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git -c http.extraheader="$AUTH" fetch -q --no-tags origin "+${GITHUB_REF}:refs/remotes/origin/ci"
+          git checkout -q --detach "$GITHUB_SHA"
 
       - uses: actions/setup-python@v5
         with:
@@ -49,8 +56,16 @@ jobs:
     permissions:
       contents: write   # commit the new image tag
       packages: write   # push to GHCR
+    env:
+      TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout (SHA-256)
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git -c http.extraheader="$AUTH" fetch -q --no-tags --depth=1 origin "+${GITHUB_REF}:refs/remotes/origin/ci"
+          git checkout -q --detach "$GITHUB_SHA"
 
       - name: Set image name
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/fortress:${GITHUB_SHA::12}" >> "$GITHUB_ENV"
@@ -77,4 +92,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -am "deploy: fortress ${GITHUB_SHA::12} [skip ci]"
-          git push
+          AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git -c http.extraheader="$AUTH" push origin HEAD:main
