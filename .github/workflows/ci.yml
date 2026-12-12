@@ -83,8 +83,11 @@ jobs:
 
       - name: Push image to GHCR
         run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          docker push "$IMAGE"
+          echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          if ! docker push "$IMAGE" 2> push.err; then
+            echo "::error title=GHCR push failed::$(tr '\n' ' ' < push.err)"
+            exit 1
+          fi
 
       - name: Update image tag for Argo CD
         run: |
