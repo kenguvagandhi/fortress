@@ -14,4 +14,4 @@ def test_healthz():
 def test_items():
     r = client.get("/items")
     assert r.status_code == 200
-    assert len(r.json()) == 2
+    assert len(r.json()) == 3
