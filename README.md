@@ -3,9 +3,9 @@
 A small FastAPI service with a simple, secure path from commit to Kubernetes.
 
 ```
-git push ──► GitHub Actions ──► GHCR image ──► tag committed to k8s/ ──► Argo CD ──► kind cluster
-             tests, pip-audit,  (trivy scan
-             bandit, gitleaks    before push)
+git push ──► GitHub Actions ──► GHCR: image + k8s/ package ──► Argo CD ──► kind cluster
+             tests, pip-audit,  (trivy scan before push)
+             bandit, gitleaks
 ```
 
 ## What each part does
@@ -17,7 +17,7 @@ git push ──► GitHub Actions ──► GHCR image ──► tag committed t
 | `Dockerfile` | Image that runs as a non-root user |
 | `.github/workflows/ci.yml` | The pipeline |
 | `k8s/` | Deployment + Service. `kustomization.yaml` holds the image tag |
-| `argocd/app.yaml` | Tells Argo CD to deploy `k8s/` from `main` |
+| `argocd/app.yaml` | Tells Argo CD to deploy the `fortress-manifests` package from GHCR |
 | `kind-config.yaml` | Local cluster |
 
 ## The pipeline
@@ -32,31 +32,34 @@ On push to `main` only, if the checks above pass:
 
 5. The image is built.
 6. **trivy** scans the image and stops the release on HIGH/CRITICAL issues.
-7. The image is pushed to GHCR, and the new tag is committed to `k8s/kustomization.yaml`.
+7. The image is pushed to GHCR for both Intel/AMD and ARM (Apple-chip Macs).
+8. The new tag is committed to `k8s/kustomization.yaml`, and `k8s/` is published to GHCR as `fortress-manifests` (tags: the commit and `latest`).
 
-Argo CD sees that commit and deploys it. CI never gets access to the cluster.
+Argo CD picks up the new `latest` package (it checks every few minutes) and deploys it. CI never gets access to the cluster.
+
+### Why the SHA-256 workarounds
+This repo uses Git's SHA-256 object format. Two tools don't support it yet:
+- **`actions/checkout`**: the workflow checks out with plain `git` commands instead.
+- **Argo CD**: its git client fails on SHA-256 repos, so it reads `k8s/` from the GHCR package rather than from git.
+
+If the repo is ever moved to the standard SHA-1 format, both workarounds can be removed.
 
 ## Setup
 
-**1. Create the repo and push.**
-```bash
-git init -b main && git add . && git commit -m "Fortress initial"
-git remote add origin https://github.com/kenguvagandhi/fortress.git
-git push -u origin main
-```
-Once the first run finishes, open the package page (GitHub → your profile → Packages → fortress → Package settings) and set the visibility to **Public**. That lets kind pull the image without credentials.
+**1. Push to GitHub.** The repo is `https://github.com/kenguvagandhi/fortress` (SHA-256 format). Both packages, `fortress` and `fortress-manifests`, must be **public** so kind and Argo CD can read them without credentials (GitHub → your profile → Packages → package → Package settings).
 
-**2. Start the cluster and Argo CD.** You'll need Docker, kind and kubectl (`brew install kind kubectl`, plus Docker Desktop).
+**2. Start the cluster and Argo CD.** You'll need Docker Desktop (running), plus kind and kubectl. Here they're installed in `~/.local/bin`.
 ```bash
 kind create cluster --config kind-config.yaml
 kubectl create namespace argocd
-kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+kubectl apply -n argocd --server-side --force-conflicts -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
 kubectl -n argocd rollout status deploy/argocd-server
 kubectl apply -f argocd/app.yaml
 ```
 
 **3. Check it.**
 ```bash
+kubectl -n argocd get application fortress   # SYNC STATUS: Synced, HEALTH: Healthy
 kubectl -n fortress get pods
 kubectl -n fortress port-forward svc/fortress 8080:80
 curl localhost:8080/healthz      # {"status":"ok"}
