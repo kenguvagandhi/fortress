@@ -7,4 +7,4 @@ resources:
 images:
   - name: fortress
     newName: ghcr.io/kenguvagandhi/fortress
-    newTag: b0ee9cab65f1
+    newTag: 52b39d27b06f
