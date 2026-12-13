@@ -5,10 +5,12 @@ metadata:
   namespace: argocd
 spec:
   project: default
+  # The pipeline publishes k8s/ here on every release. (Argo CD can't read
+  # the SHA-256 git repo directly.)
   source:
-    repoURL: https://github.com/kenguvagandhi/fortress.git
-    targetRevision: main
-    path: k8s
+    repoURL: oci://ghcr.io/kenguvagandhi/fortress-manifests
+    targetRevision: latest
+    path: .
   destination:
     server: https://kubernetes.default.svc
     namespace: fortress

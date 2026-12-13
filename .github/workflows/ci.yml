@@ -101,3 +101,13 @@ jobs:
           git commit -am "deploy: fortress ${GITHUB_SHA::12} [skip ci]"
           AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
           git -c http.extraheader="$AUTH" push origin HEAD:main
+
+      # Argo CD can't read SHA-256 git repos, so it reads k8s/ from this
+      # registry package instead (tags: the commit, and "latest").
+      - uses: oras-project/setup-oras@v1
+
+      - name: Publish k8s/ to GHCR for Argo CD
+        working-directory: k8s
+        run: |
+          echo "$TOKEN" | oras login ghcr.io -u "${{ github.actor }}" --password-stdin
+          oras push "${IMAGE%:*}-manifests:${GITHUB_SHA::12},latest" .
