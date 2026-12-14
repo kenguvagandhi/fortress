@@ -96,8 +96,8 @@ jobs:
       - name: Update image tag for Argo CD
         run: |
           sed -i "s|newTag: .*|newTag: ${GITHUB_SHA::12}|; s|newName: .*|newName: ${IMAGE%:*}|" k8s/kustomization.yaml
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "kenguvagandhi"
+          git config user.email "kenguvagandhi@users.noreply.github.com"
           git commit -am "deploy: fortress ${GITHUB_SHA::12} [skip ci]"
           AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
           git -c http.extraheader="$AUTH" push origin HEAD:main
